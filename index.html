@@ -1820,8 +1820,11 @@ async function jetonValide(){
   if(compteSession.expires_at&&compteSession.expires_at*1000<Date.now()+60000){
     if(!await rafraichirSession())return compteSession.access_token}
   return compteSession.access_token}
+/* Score : chaque carte rapporte jusqu'à 10 points selon sa maîtrise,
+   plus 100 points par carte maîtrisée. Réviser fait donc monter le score
+   dès les premiers paquets, sans attendre le seuil de 80 %. */
 const scoreCompte=()=>{const a=tout(),mait=a.filter(i=>maitrise(i)>=.8).length;
-  return{score:mait*100+Math.round(moy(a)*100),mait}};
+  return{score:Math.round(a.reduce((t,i)=>t+maitrise(i)*10,0))+mait*100,mait}};
 const lundiSemaine=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d};
 const semaineCle=()=>lundiSemaine().toLocaleDateString('sv');
 function statsSemaine(){const lun=lundiSemaine(),temps=tempsParJour();let act={};try{act=JSON.parse(ls('preps-act')||'{}')}catch{}
