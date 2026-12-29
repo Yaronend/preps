@@ -1702,7 +1702,7 @@ function exporterDonnees(){
       notes:cloneProfond(c.notes.filter(perso)),cards:cloneProfond(c.cards.filter(perso)),quiz:cloneProfond(c.quiz.filter(perso))};
     if(frag.persoChapitre||frag.notes.length||frag.cards.length||frag.quiz.length)persoListe.push(frag)}
   return{v:1,maj:Date.now(),progress:cloneProfond([...prog.values()]),perso:persoListe,supprimes:cloneProfond(supprimesPerso),
-    reglages:{jours:ls('preps-jours')||'',act:ls('preps-act')||'{}',reprise:ls('preps-reprise')||'',partie:ls('preps-partie')||'',dest:ls('preps-dest')||''}}}
+    reglages:{jours:ls('preps-jours')||'',act:ls('preps-act')||'{}',temps:ls('preps-temps')||'{}',reprise:ls('preps-reprise')||'',partie:ls('preps-partie')||'',dest:ls('preps-dest')||''}}}
 const donneesVides=d=>!d||(!(d.progress||[]).length&&!(d.perso||[]).some(f=>(f.notes||[]).length+(f.cards||[]).length+(f.quiz||[]).length)&&!(d.reglages?.jours));
 function fusionnerItem(a,b){ /* le plus récent gagne ; on garde une image si l'autre n'en a pas */
   if(!a)return cloneProfond(b);if(!b)return cloneProfond(a);
@@ -1746,6 +1746,11 @@ async function appliquerDonnees(d){
     try{const act=JSON.parse(ls('preps-act')||'{}'),autre=JSON.parse(r.act||'{}');
       for(const[k,v]of Object.entries(autre))act[k]=Math.max(act[k]||0,v||0);
       ls('preps-act',JSON.stringify(act))}catch{}
+    /* Temps passé : synchronisé avec le compte, maximum par jour, pour ne
+       plus repartir à zéro après une mise à jour ou un changement d'appareil. */
+    try{const temps=JSON.parse(ls('preps-temps')||'{}'),autre=JSON.parse(r.temps||'{}');
+      for(const[k,v]of Object.entries(autre))temps[k]=Math.max(temps[k]||0,v||0);
+      ls('preps-temps',JSON.stringify(temps))}catch{}
     if(r.reprise&&!ls('preps-reprise'))ls('preps-reprise',r.reprise);
     if(r.partie&&!ls('preps-partie'))ls('preps-partie',r.partie);
     await suivreIncontournables();
