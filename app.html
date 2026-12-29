@@ -1820,11 +1820,16 @@ async function jetonValide(){
   if(compteSession.expires_at&&compteSession.expires_at*1000<Date.now()+60000){
     if(!await rafraichirSession())return compteSession.access_token}
   return compteSession.access_token}
-/* Score : chaque carte rapporte jusqu'à 10 points selon sa maîtrise,
-   plus 100 points par carte maîtrisée. Réviser fait donc monter le score
-   dès les premiers paquets, sans attendre le seuil de 80 %. */
+/* Score : chaque carte rapporte jusqu'à 2 points selon sa maîtrise,
+   50 points par carte maîtrisée, 20 points par paquet terminé (toutes les
+   cartes vues au moins une fois) et 100 points par paquet maîtrisé
+   (maîtrise moyenne d'au moins 80 %). */
 const scoreCompte=()=>{const a=tout(),mait=a.filter(i=>maitrise(i)>=.8).length;
-  return{score:Math.round(a.reduce((t,i)=>t+maitrise(i)*10,0))+mait*100,mait}};
+  let score=Math.round(a.reduce((t,i)=>t+maitrise(i)*2,0))+mait*50;
+  for(const c of tousChs()){const l=items(c);if(!l.length)continue;
+    if(l.every(i=>prog.has(i.key)))score+=20;
+    if(moy(l)>=.8)score+=100}
+  return{score,mait}};
 const lundiSemaine=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d};
 const semaineCle=()=>lundiSemaine().toLocaleDateString('sv');
 function statsSemaine(){const lun=lundiSemaine(),temps=tempsParJour();let act={};try{act=JSON.parse(ls('preps-act')||'{}')}catch{}
