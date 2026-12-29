@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preps – réparation</title></head>
+<body style="font-family:system-ui,sans-serif;padding:24px">
+<h1>Réparation de Preps…</h1><p id="e">Effacement du stockage bloqué de cet appareil. Ton compte et ta progression sont en ligne.</p>
+<script>
+(async()=>{
+  try{const regs=await navigator.serviceWorker.getRegistrations();for(const r of regs)await r.unregister()}catch(e){}
+  try{for(const k of await caches.keys())await caches.delete(k)}catch(e){}
+  await new Promise(r=>{const q=indexedDB.deleteDatabase('preps');q.onsuccess=q.onerror=q.onblocked=()=>r();setTimeout(r,4000)});
+  try{localStorage.clear();sessionStorage.clear()}catch(e){}
+  document.getElementById('e').textContent='Réparé. Réouverture de Preps…';
+  setTimeout(()=>location.replace('./?repare='+Date.now()),600);
+})();
+</script></body></html>
