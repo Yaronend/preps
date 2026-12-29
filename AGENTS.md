@@ -2,6 +2,8 @@
 
 Ce dépôt est public et publié par GitHub Pages. **Aucun cours ici** : ni carte, ni fiche, ni essai, ni image de cours, même dans `index.html` ou dans l'historique d'une branche. Les cours sont dans Supabase et seuls les comptes acceptés par le propriétaire peuvent les télécharger.
 
+Dépôt recréé le 2026-12-29 : ne jamais pousser une copie locale plus ancienne, son historique contient des cours. Recloner.
+
 ## Changer les cours
 
 1. `python3 outils/cours.py lire /tmp/cours.json` (jeton : variable `PREPS_JETON`, ou fichier `PREPS_JETON_FICHIER`).
