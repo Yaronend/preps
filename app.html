@@ -1854,7 +1854,7 @@ async function pousserProfil(jeton){
   const{score,mait}=scoreCompte();
   await supaFetch('/rest/v1/profiles?on_conflict=id',{method:'POST',
     headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
-    body:{id:u.id,pseudo:pseudoCompte||u.email.split('@')[0],score,cartes_maitrisees:mait,semaine:semaineCle(),temps_semaine:statsSemaine().temps,cartes_semaine:statsSemaine().cartes,jour:new Date().toLocaleDateString('sv'),temps_jour:tempsParJour()[new Date().toLocaleDateString('sv')]||0,updated_at:new Date().toISOString()}},jeton)}
+    body:{id:u.id,pseudo:pseudoCompte||u.email.split('@')[0],score,cartes_maitrisees:mait,semaine:semaineCle(),temps_semaine:statsSemaine().temps,cartes_semaine:statsSemaine().cartes,jour:new Date().toLocaleDateString('sv'),temps_jour:tempsParJour()[new Date().toLocaleDateString('sv')]||0,cartes_jour:auj(),serie:serie(),serie_jour:[...jours()].sort().pop()||null,updated_at:new Date().toISOString()}},jeton)}
 async function recupererDonneesServeur(){
   const u=utilisateur(),jeton=await jetonValide();if(!u||!jeton)return null;
   const r=await supaFetch('/rest/v1/user_data?user_id=eq.'+encodeURIComponent(u.id)+'&select=data,updated_at',{},jeton);
