@@ -122,6 +122,16 @@ const refuse=f=>{try{f();return false}catch{return true}};
     await p3.evaluate(async()=>{for(const i of all('maths').slice(0,20))await rate(i,2);await syncCompte(true)});
     const vu=await p3.evaluate(()=>{ls('preps-focus','1');const v=Math.round(100*moy(all()));ls('preps-focus','0');return v});
     ok(vu>0&&profil.maitrise_focus===vu,'propriétaire : maîtrise du mode Focus envoyée, égale aux Stats ('+vu+' %)');await p3.evaluate(()=>home());
+    /* Choix des decks du mode Focus */
+    const etatF=()=>p3.evaluate(()=>({n:tousChs().filter(focusChapitre).length,ch:tousChs('hgg').find(c=>!focusDepart(c)).id})),f0=await etatF();
+    await p3.click('[data-decks]');await p3.locator(`.fdos:has([data-fdeck="${f0.ch}"]) summary`).click();await p3.click(`[data-fdeck="${f0.ch}"]`);
+    ok((await etatF()).n===f0.n+1&&await p3.getAttribute(`[data-fdeck="${f0.ch}"]`,'aria-checked')==='true','deck ajouté au mode Focus');
+    if(process.env.CAPTURES)await p3.waitForTimeout(600),await p3.screenshot({path:process.env.CAPTURES+'/decks.png'});
+    await p3.reload();await charge(p3);ok((await etatF()).n===f0.n+1,'choix gardé après fermeture');
+    await p3.evaluate(id=>{ls('preps-focus','1');majFocus();chapter(id)},f0.ch);ok(await p3.evaluate(id=>chs('hgg').some(c=>c.id===id),f0.ch),'deck ajouté : visible en mode Focus');
+    await p3.click(`[data-fdeck="${f0.ch}"]`);ok((await etatF()).n===f0.n&&/Ajouter au focus/.test(await p3.innerText('#m'))&&await p3.evaluate(id=>!chs('hgg').some(c=>c.id===id),f0.ch),'deck retiré depuis sa page');
+    ok(await p3.evaluate(async id=>{const t=Date.now()+5000,v=exporterDonnees();await appliquerDonnees({...v,reglages:{focusDecks:JSON.stringify({[id]:[1,t]})}});const a=focusChapitre(chapters.get(id));await appliquerDonnees({reglages:{focusDecks:JSON.stringify({[id]:[0,1]})}});return a&&focusChapitre(chapters.get(id))&&JSON.parse(exporterDonnees().reglages.focusDecks)[id][0]===1},f0.ch),'choix synchronisés : le plus récent gagne');
+    await p3.evaluate(()=>{fixerFocus(Object.keys(choixFocus()),null);ls('preps-focus','0');majFocus();home()});ok((await etatF()).n===f0.n,'retour à la sélection de départ');
     await p3.click('.suite[data-compte]');await p3.waitForSelector(`[data-uid="${N}"][data-acces="1"]`);
     ok(await p3.locator('#accesZone .choix').count()===3,'propriétaire : liste des comptes');
     if(process.env.CAPTURES){await p3.locator('#accesZone').scrollIntoViewIfNeeded();await p3.waitForTimeout(900);await p3.screenshot({path:process.env.CAPTURES+'/acces.png'})}

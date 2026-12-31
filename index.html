@@ -600,6 +600,15 @@ body.focusmode .suite{background:linear-gradient(135deg,#0f766e,#134e4a)}
 @keyframes focusFlash{from{opacity:.25}to{opacity:1}}
 body.focusflash main{animation:focusFlash .5s ease}
 
+/* Choix des decks du mode Focus */
+.fdos>summary{display:flex;align-items:center;justify-content:space-between;gap:12px}.fdos>summary small{flex:none;margin-left:auto;font-weight:600;opacity:.65}.fdos.on>summary small{color:#0f766e;opacity:1}
+.ftout{display:flex;gap:8px;padding:4px 0 8px}.ftout .btn{flex:1;min-height:44px;font-size:15px}.ftout .btn:disabled{opacity:.4}
+.fdeck{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:56px;padding:8px 4px;text-align:left;border-top:1px solid var(--line);font-size:16px}
+.fdeck small{display:block;opacity:.65;font-size:13px}
+.fdeck i{flex:none;width:52px;height:32px;border-radius:99px;background:#8d8a99;position:relative;transition:background .2s}
+.fdeck i:after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}
+.fdeck[aria-checked="true"] i{background:#0f766e}.fdeck[aria-checked="true"] i:after{transform:translateX(20px)}
+#focusDepart{margin-top:20px}#focusDepart[hidden]{display:none}
 #focusMsg{position:fixed;z-index:30;left:50%;transform:translate(-50%,-16px);top:calc(env(safe-area-inset-top) + 64px);
   width:min(92vw,460px);background:#134e4a;color:#fff;border-radius:18px;padding:14px 18px;
   box-shadow:0 18px 40px -14px #134e4a99;opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;font-size:15px;line-height:1.45}
@@ -760,13 +769,40 @@ const FOCUS_CHAPITRES=[];
 /* Sélection de Yarone (2026-12-29) : HGG études de cas, livres, croquis ;
    anglais : seulement le vocabulaire de Wooflash (groupe Vocabulaire) et la
    civi des thèmes et incontournables de l'oral de Claude (en-*-civi ; les bonus, en-inc-bonus-*, restent hors focus) ; maths en entier. */
-const focusChapitre=c=>FOCUS_CHAPITRES.includes(c.id)||c.subject==='maths'
+const focusDepart=c=>FOCUS_CHAPITRES.includes(c.id)||c.subject==='maths'
   ||(c.subject==='hgg'&&['Études de cas','Livres','Croquis'].includes(c.title))
   ||(c.subject==='anglais'&&(/^en-.*-civi$/.test(c.id)||ori(c)==='wf'&&c.group==='Vocabulaire'));
+/* Choix faits dans l'appli : {id du deck: [1 ajouté, 0 retiré ou null sélection de départ, date]}. Suivent le compte, le plus récent gagne */
+let choixBrut=null,choixLu={};
+const choixFocus=()=>{const b=ls('preps-focus-decks')||'';if(b!==choixBrut){choixBrut=b;choixLu={};try{const o=JSON.parse(b||'{}');if(o&&typeof o==='object')choixLu=o}catch{}}return choixLu};
+const focusChapitre=c=>{const x=choixFocus()[c.id]?.[0];return x===1||x===0?!!x:focusDepart(c)};
+const focusPerso=()=>tousChs().some(c=>focusChapitre(c)!==focusDepart(c));
+function fixerFocus(ids,v){const o={...choixFocus()},t=Date.now();for(const id of ids)o[id]=[v,t];ls('preps-focus-decks',JSON.stringify(o));planifierSyncCompte()}
+function fusionnerFocus(brut){let autre;try{autre=JSON.parse(brut||'{}')}catch{return}
+  const o={...choixFocus()};for(const[k,v]of Object.entries(autre||{}))if(Array.isArray(v)&&+v[1]>(o[k]?.[1]||0))o[k]=v;
+  ls('preps-focus-decks',JSON.stringify(o));if(view==='decks')majDecks()}
 const focusActif=()=>ls('preps-focus')==='1';
+const btnFocus=c=>{const on=focusChapitre(c);return`<button class="btn alt" data-fdeck="${esc(c.id)}">🔦 ${on?'Retirer du focus':'Ajouter au focus'}</button>`};
+const btnDecks=(k,g)=>`<button class="btn alt" data-decks="${esc(k)}"${g?` data-decks-grp="${esc(g)}"`:''}>🔦 Decks du focus</button>`;
+/* Écran de choix : tous les decks par matière et dossier, un interrupteur chacun, tout ou rien par dossier */
+const cleDos=c=>part(c)+'/'+(c.group||'');
+function decksFocus(k='',g=''){lieuWA={nom:'Decks du mode Focus'};const dos=new Map();for(const c of tousChs())dos.set(cleDos(c),[...(dos.get(cleDos(c))||[]),c]);
+  const parts=Object.keys(SUBJ).flatMap(m=>DEUX.includes(m)?[m+'@cl',m+'@wf']:[m]);
+  show('decks',`<button class="back" ${g?`data-grp="${esc(g)}" data-of="${esc(k)}"`:k?`data-subj="${esc(k)}"`:'data-go="home"'}>${IC.back}${esc(g||(k?SUBJ[sk(k)][0]:'Accueil'))}</button><h1>🔦 Decks du mode Focus</h1>
+  <p class="soft">Active un deck pour l’ajouter au mode Focus, désactive-le pour le retirer. Tes cartes et ta progression ne changent pas.</p><p id="focusTotal" aria-live="polite"></p>
+  ${parts.map(p=>{const l=[...dos].filter(([x])=>x.startsWith(p+'/'));return l.length?`<h2 data-part="${p}">${SUBJ[sk(p)][0]}${p.includes('@')?' · '+PART[p.split('@')[1]]:''}</h2>${l.map(([x,cs])=>`<details class="fdos" data-fdos="${esc(x)}"${g&&x===k+'/'+g?' open':''}><summary><span>${esc(cs[0].group||(l.length>1?'Autres decks':'Tous les decks'))}</span><small></small></summary>
+  <div class="ftout"><button class="btn alt" data-ftout="1">Tout ajouter</button><button class="btn alt" data-ftout="0">Tout retirer</button></div>
+  ${cs.map(c=>`<button class="fdeck" role="switch" data-fdeck="${esc(c.id)}"><span>${esc(c.title)}<small>${etudes(c).length?plur(etudes(c).length,'étude')+', ':''}${cartesDe([c]).length?plur(cartesDe([c]).length,'carte'):plur(c.notes.length,'fiche')}</small></span><i></i></button>`).join('')}</details>`).join('')}`:''}).join('')}
+  <button class="btn alt" id="focusDepart" data-fdepart>Revenir à la sélection de départ</button>`);
+  majDecks();retour=()=>decksFocus(k,g);
+  const ou=g?document.querySelector('.fdos[open]'):k&&document.querySelector(`[data-part="${k}"]`);if(ou)ou.scrollIntoView({block:'center'})}
+function majDecks(){const l=tousChs().filter(focusChapitre);document.getElementById('focusTotal').innerHTML=`<b>${plur(l.length,'deck')}</b> dans le mode Focus, ${plur(cartesDe(l).length,'carte')}`;
+  document.querySelectorAll('.fdos').forEach(d=>{const b=[...d.querySelectorAll('.fdeck')];let n=0;for(const x of b){const c=chapters.get(x.dataset.fdeck),on=!!c&&focusChapitre(c);n+=on;x.setAttribute('aria-checked',on)}
+    d.querySelector('summary small').textContent=n+' sur '+b.length;d.classList.toggle('on',n>0);d.querySelector('[data-ftout="1"]').disabled=n===b.length;d.querySelector('[data-ftout="0"]').disabled=!n});
+  document.getElementById('focusDepart').hidden=!focusPerso()}
 function messageFocus(on){let m=document.getElementById('focusMsg');
   if(!m){m=document.createElement('div');m.id='focusMsg';m.setAttribute('role','status');document.body.append(m)}
-  m.innerHTML=on?'<b>🔦 Mode Focus activé</b>Seuls les chapitres essentiels sont affichés : études de cas, livres et croquis en HGG, vocabulaire Wooflash, civi des thèmes et incontournables indispensables de l’oral en anglais, et toutes les maths.'
+  m.innerHTML=on&&focusPerso()?`<b>🔦 Mode Focus activé</b>Seuls les ${plur(tousChs().filter(focusChapitre).length,'deck')} que tu as choisis sont affichés.`:on?'<b>🔦 Mode Focus activé</b>Seuls les chapitres essentiels sont affichés : études de cas, livres et croquis en HGG, vocabulaire Wooflash, civi des thèmes et incontournables indispensables de l’oral en anglais, et toutes les maths.'
     :'<b>Mode Focus désactivé</b>Tous les chapitres et decks sont de nouveau affichés.';
   m.classList.add('la');clearTimeout(window.__focusMsgTimer);
   window.__focusMsgTimer=setTimeout(()=>m.classList.remove('la'),4200)}
@@ -812,7 +848,7 @@ function home0(){lieuWA={nom:'Accueil'};const enLigne=location.protocol.startsWi
   show('home',`${vide?`<div class="choix">${sansCours().replace(/h1>/g,'h2>')}</div>`:enLigne&&!connecte()?'<p class="soft">Connecte-toi pour recevoir les nouveaux cours. <button class="btn alt" data-compte>Se connecter</button></p>':''}${demandes?`<button class="suite" data-compte><span><small>Accès aux cours</small>${plur(demandes,'demande')} à valider</span><em>${IC.back}</em></button>`:''}<div class="salut"><h1>${!a.length?'Aucun cours pour l’instant':d?plur(d,'carte')+' à revoir':'On révise quoi ?'}</h1></div>${puces()}
   ${d?`<button class="suite rev" data-study=""><span><small>Révision du jour</small>${plur(d,'carte')} à revoir</span><em>${IC.back}</em></button>`:''}${last()?`<button class="suite" data-study="${esc(last())}"><span><small>Reprendre</small>${esc(label(last()))}</span><em>${IC.back}</em></button>`:n?`<button class="suite" data-study=""><span><small>Pour commencer</small>Découvrir 20 cartes</span><em>${IC.back}</em></button>`:''}
   <h2>Matières</h2><div class="tiles">${Object.entries(SUBJ).map(([k,[t]])=>{const l=(focusActif()?all(k):tousChs(k).flatMap(items)),d=l.filter(isDue).length,n=l.filter(isNew).length,es=k==='espagnol'?essais().filter(e=>!focusActif()||e.focus).length:0;return`<button class="tile s-${k}" data-subj="${k}">${art(k)}<b>${t}</b><span>${l.length?`<strong>${l.length.toLocaleString('fr-FR')}</strong><small>cartes au total</small>`:'<small>0 carte</small>'}${es?`<strong>${es}</strong><small>essais à réviser</small>`:''}</span></button>`}).join('')}</div>
-  <div class="actions-accueil">${a.length?`<button class="mini-action" data-weak=""><em>🎯</em>Moins connues</button>`:''}<button class="mini-action" data-essais><em>📝</em>Essais espagnol</button><button class="mini-action" data-add-home><em>＋</em>Ajouter une carte</button></div>${ls('preps-focus')==='1'?`<p class="soft">Mode Focus activé : seuls les chapitres essentiels sont affichés.</p>`:''}
+  <div class="actions-accueil">${a.length?`<button class="mini-action" data-weak=""><em>🎯</em>Moins connues</button>`:''}<button class="mini-action" data-essais><em>📝</em>Essais espagnol</button><button class="mini-action" data-add-home><em>＋</em>Ajouter une carte</button>${chapters.size?'<button class="mini-action" data-decks><em>🔦</em>Decks du focus</button>':''}</div>${focusActif()?`<p class="soft">Mode Focus activé : seuls ${focusPerso()?'les decks que tu as choisis':'les chapitres essentiels'} sont affichés.</p>`:''}
   ${a.length?'':'<p class="soft" style="margin-top:12px">Crée ta première carte avec le bouton ci-dessus.</p>'}
   <button class="xtra" data-go="extras">${IC.star}<span>Hors programme<small>${extras.size?[...extras.values()].map(x=>esc(x.title)).join(', '):'Tes contenus particuliers'}</small></span></button>`)}
 /* Études de cas : une fiche rédigée et les cartes qui s'y rapportent (champ « fiche » des cartes) */
@@ -826,7 +862,7 @@ function etudesDe(...a){etudesDe0(...a);retour=()=>etudesDe(...a)}
 /* k = une matière (toutes ses études) ou l'id d'un chapitre d'études (celles de ce chapitre seulement) */
 const chsEt=k=>chapters.has(k)?[chapters.get(k)]:chs(k);
 let etudesVue=null;
-function etudesDe0(k){etudesVue=k;const l=chsEt(k).filter(c=>etudes(c).length),r=chapters.get(k),m=r?r.subject:k,dos=r&&r.group;lieuWA={subj:m,groupe:(dos?dos+' · ':'')+'Études de cas',decks:l};show('etudes',`${hero(m,dos?[`data-grp="${esc(dos)}" data-of="${part(r)}"`,dos]:[`data-subj="${m}"`,SUBJ[m][0]],'Études de cas',`<button class="btn" data-study="e:${esc(k)}">Mélanger ${r?'ces':'toutes les'} études</button>`)}${l.map(c=>`<h2>${esc(c.group||c.title)}</h2><div class="grille">${etudes(c).map(id=>tuile(`data-et="${esc(id)}"`,fiche(id).f.title,linked(id))).join('')}</div>`).join('')}`,m)}
+function etudesDe0(k){etudesVue=k;const l=chsEt(k).filter(c=>etudes(c).length),r=chapters.get(k),m=r?r.subject:k,dos=r&&r.group;lieuWA={subj:m,groupe:(dos?dos+' · ':'')+'Études de cas',decks:l};show('etudes',`${hero(m,dos?[`data-grp="${esc(dos)}" data-of="${part(r)}"`,dos]:[`data-subj="${m}"`,SUBJ[m][0]],'Études de cas',`<button class="btn" data-study="e:${esc(k)}">Mélanger ${r?'ces':'toutes les'} études</button>${r?btnFocus(r):''}`)}${l.map(c=>`<h2>${esc(c.group||c.title)}</h2><div class="grille">${etudes(c).map(id=>tuile(`data-et="${esc(id)}"`,fiche(id).f.title,linked(id))).join('')}</div>`).join('')}`,m)}
 function etude(...a){etude0(...a);retour=()=>etude(...a)}
 function etude0(id){ctx={id};lieuWA={id};const{c,f}=fiche(id),l=linked(id);show('etude',`${hero(c.subject,[`data-ets="${esc(etudesVue===c.id?c.id:c.subject)}"`,'Études de cas'],f.title,`<button class="btn" data-study="f:${esc(id)}">Travailler les ${plur(l.length,'carte')}</button>`)}<article class="sheet">${figs(f)}${md(f.md)}</article><div class="acts"><button class="btn" data-study="f:${esc(id)}">Travailler les ${plur(l.length,'carte')}</button></div>`,c.subject)}
 /* Panneau de lecture par-dessus la carte ; surligne la phrase la plus proche de la réponse */
@@ -913,11 +949,11 @@ function essaiOk(){const{paras,para,phrase,etape}=ES;ES.voir=false;
 
 function subject(...a){subject0(...a);retour=()=>subject(...a)}
 function subject0(k){if(DEUX.includes(k))k+='@'+(ls('preps-partie')||'cl');const m=sk(k),deux=k!==m;lieuWA={subj:m};if(deux)ls('preps-partie',k.split('@')[1]);const l=chs(k),gs=[...new Set(l.map(c=>c.group||''))].filter(Boolean),rest=l.filter(c=>!c.group),et=l.flatMap(etudes);
-  show('subject',`${hero(k,['data-go="home"','Accueil'],SUBJ[m][0],`${all(k).length?`<button class="btn" data-study="${k}">Réviser</button><button class="btn alt" data-weak="${k}">Moins connues</button>`:''}<button class="btn alt" data-add="${m}">＋ Ajouter une carte</button>${m==='espagnol'?'<button class="btn" data-essais>📝 Essais par cœur</button>':''}`)}${deux?`<div class="parts">${Object.entries(PART).map(([o,t])=>`<button data-subj="${m}@${o}" aria-pressed="${k.endsWith(o)}">${t}<small>${plur(all(m+'@'+o).length,'carte')}</small></button>`).join('')}</div><p class="soft">${k.endsWith('cl')?'Rangé par thème, à partir de tes demandes.':'Tes decks, tels que tu les as faits au fil des cours.'}</p>`:''}
+  show('subject',`${hero(k,['data-go="home"','Accueil'],SUBJ[m][0],`${all(k).length?`<button class="btn" data-study="${k}">Réviser</button><button class="btn alt" data-weak="${k}">Moins connues</button>`:''}<button class="btn alt" data-add="${m}">＋ Ajouter une carte</button>${tousChs(m).length?btnDecks(k):''}${m==='espagnol'?'<button class="btn" data-essais>📝 Essais par cœur</button>':''}`)}${deux?`<div class="parts">${Object.entries(PART).map(([o,t])=>`<button data-subj="${m}@${o}" aria-pressed="${k.endsWith(o)}">${t}<small>${plur(all(m+'@'+o).length,'carte')}</small></button>`).join('')}</div><p class="soft">${k.endsWith('cl')?'Rangé par thème, à partir de tes demandes.':'Tes decks, tels que tu les as faits au fil des cours.'}</p>`:''}
   ${et.length||gs.length?'<div class="grille">':''}${et.length?tuile(`data-ets="${m}"`,'Études de cas',et.flatMap(linked),plur(et.length,'étude')+' à lire et à travailler','fort'):''}${gs.map((g,n)=>{const x=inG(k,g),i=cartesDe(x),seul=x.length===1&&(x[0].notes.length||paquets(x[0]).length>1);return tuile(seul?`data-ch="${esc(x[0].id)}"`:`data-grp="${esc(g)}" data-of="${k}"`,g.replace('Thèmes : ',''),i,'',n===gs.length-1&&gs.length%2?'seul':'')}).join('')}${et.length||gs.length?'</div>':''}
   ${gs.length&&rest.length?'<h2>Autres chapitres</h2>':''}${rest.length?legende+blocs(rest):''}${l.length?'':'<p class="soft">Pas encore de chapitre dans cette matière.</p>'}`,k)}
 function group(...a){group0(...a);retour=()=>group(...a)}
-function group0(k,g){lieuWA={subj:sk(k),groupe:g};const l=inG(k,g),src=[...new Set(l.map(c=>c.source||''))];show('group',`${hero(k,[`data-subj="${k}"`,SUBJ[sk(k)][0]+(k.includes('@')?' · '+PART[k.split('@')[1]]:'')],g,`<button class="btn" data-study="g:${k}/${esc(g)}">Réviser ce dossier</button><button class="btn alt" data-weak="g:${k}/${esc(g)}">Moins connues</button><button class="btn alt" data-add="${sk(k)}">＋ Ajouter une carte</button>`)}
+function group0(k,g){lieuWA={subj:sk(k),groupe:g};const l=inG(k,g);if(!l.length)return subject(k);const src=[...new Set(l.map(c=>c.source||''))];show('group',`${hero(k,[`data-subj="${k}"`,SUBJ[sk(k)][0]+(k.includes('@')?' · '+PART[k.split('@')[1]]:'')],g,`<button class="btn" data-study="g:${k}/${esc(g)}">Réviser ce dossier</button><button class="btn alt" data-weak="g:${k}/${esc(g)}">Moins connues</button><button class="btn alt" data-add="${sk(k)}">＋ Ajouter une carte</button>${btnDecks(k,g)}`)}
   ${legende}${src.map(x=>`${x&&src.length>1&&!l.some(c=>c.title.startsWith(x))?`<h2>${esc(x)}</h2>`:''}${blocs(l.filter(c=>(c.source||'')===x))}`).join('')}`,k)}
 /* Croquis, images et pages de PDF (converties en images à la fabrication, donc lisibles sans réseau partout) */
 const figs=n=>[n.img,...(n.imgs||[])].filter(u=>/^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(u||'')).map((u,k,l)=>`<div class="fig"><button data-zoom aria-label="Agrandir ou réduire l’image"><img loading="lazy" alt="${esc(n.title)}${l.length>1?', page '+(k+1):''}" src="${u}"></button></div>`).join('');
@@ -926,7 +962,7 @@ const perso=x=>String(x.id).startsWith('moi-');
 const estPartage=x=>String(x?.id||'').startsWith('partage-');
 const imgCarte=(x,face)=>{const u=face==='q'?x.imgQ:x.imgA;return /^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(u||'')?`<div class="fig carteimg"><button type="button" data-zoom aria-label="Agrandir ou réduire l’image"><img loading="lazy" alt="Image ${face==='q'?'du recto':'du verso'} de la carte" src="${u}"></button></div>`:''};
 function chapter(...a){chapter0(...a);retour=()=>chapter(...a)}
-function chapter0(id,at){const c=chapters.get(id);if(at&&c.etudes&&linked(id+'/'+at).length)return etude(id+'/'+at);if(etudes(c).length&&!c.cards.length)return etudesDe(id);ctx={ch:id};lieuWA={ch:id};const o=c.notes.length===1&&!at;show('chapter',`${hero(c.subject,[c.group?`data-grp="${esc(c.group)}" data-of="${part(c)}"`:`data-subj="${part(c)}"`,c.group||SUBJ[c.subject][0]],c.title,`${items(c).length?`<button class="btn" data-study="ch:${esc(id)}">Réviser</button><button class="btn alt" data-weak="ch:${esc(id)}">Moins connues</button>`:''}<button class="btn alt" data-add="${c.subject}" data-in="${esc(id)}">＋ Carte</button>${estPartage(c)?`<button class="btn alt" data-del-partage-deck="${esc(id)}">Supprimer ce deck chez moi</button>`:''}`)}
+function chapter0(id,at){const c=chapters.get(id);if(at&&c.etudes&&linked(id+'/'+at).length)return etude(id+'/'+at);if(etudes(c).length&&!c.cards.length)return etudesDe(id);ctx={ch:id};lieuWA={ch:id};const o=c.notes.length===1&&!at;show('chapter',`${hero(c.subject,[c.group?`data-grp="${esc(c.group)}" data-of="${part(c)}"`:`data-subj="${part(c)}"`,c.group||SUBJ[c.subject][0]],c.title,`${items(c).length?`<button class="btn" data-study="ch:${esc(id)}">Réviser</button><button class="btn alt" data-weak="ch:${esc(id)}">Moins connues</button>`:''}<button class="btn alt" data-add="${c.subject}" data-in="${esc(id)}">＋ Carte</button>${btnFocus(c)}${estPartage(c)?`<button class="btn alt" data-del-partage-deck="${esc(id)}">Supprimer ce deck chez moi</button>`:''}`)}
   ${paquets(c).length>1?`${legende}<div class="grille">${paquets(c).map((p,n)=>tuile(`data-study="p:${n}:${esc(id)}"`,p.t,p.l,p.s)).join('')}</div>`:''}${c.notes.length?'<h2>Fiches</h2>':''}${c.notes.map(n=>`<details data-k="${esc(n.id)}"${o?' open':''}><summary>${esc(n.title)}</summary><article class="sheet">${figs(n)}${md(n.md)}${estPartage(n)?`<div class="acts"><button class="btn alt" data-del-partage-note="${esc(n.id)}" data-del-partage-ch="${esc(c.id)}">Supprimer chez moi</button></div>`:''}${(l=>l.length?`<div class="acts"><button class="btn alt" data-study="f:${esc(id+'/'+n.id)}">Travailler ${l.length>1?'les '+l.length+' cartes':'la carte'}</button></div>`:'')(linked(id+'/'+n.id))}</article></details>`).join('')}
   ${c.cards.length?'<h2>Contenu</h2><details class="tout"><summary>Toutes les cartes</summary>'+c.cards.map(x=>{const i={...x,kind:'card',key:c.id+'/'+x.id,ch:c},st=statsDe(i);return`<details data-k="${esc(x.id)}"><summary><span>${one(x,'q',c)}${perso(x)?'<span class="perso">Perso</span>':estPartage(x)?'<span class="perso">Partagé</span>':''}</span>${mini(i)}</summary><p class="soft">${st?quand(st.seen)+' · '+st.ok+' réussie'+(st.ok>1?'s':'')+', '+st.no+' ratée'+(st.no>1?'s':''):'Jamais étudiée'}</p>${imgCarte(x,'q')}${body(x,'a',c)}${imgCarte(x,'a')}${perso(x)?`<div class="acts"><button class="btn alt" data-edit="${esc(x.id)}" data-edit-ch="${esc(c.id)}">Modifier</button><button class="btn alt" data-del="${esc(x.id)}" data-del-ch="${esc(c.id)}">Supprimer</button></div>`:estPartage(x)?`<div class="acts"><button class="btn alt" data-del-partage="${esc(x.id)}" data-del-partage-ch="${esc(c.id)}">Supprimer chez moi</button></div>`:''}</details>`}).join('')+'</details>':''}`,c.subject);
   if(at){const d=[...document.querySelectorAll('details')].find(d=>d.dataset.k===at);if(d){d.open=true;const o=d.closest('.tout');if(o)o.open=true;d.classList.add('hit');d.scrollIntoView({block:'center'})}}}
@@ -1686,6 +1722,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if('essaiAjout'in d){const t=document.getElementById('esTexte').value.trim();
     if(t){const l=essais();l.push({id:'es-'+Date.now(),titre:document.getElementById('esTitre').value.trim()||'Essai sans titre',texte:t});sauverEssais(l);essaisVue()}}
   else if('essaiSuppr'in d){if(confirm('Supprimer cet essai ?')){sauverEssais(essais().filter(x=>x.id!==d.essaiSuppr));essaisVue()}}
+  else if('decks'in d)decksFocus(d.decks,d.decksGrp);
+  else if('fdeck'in d){const c=chapters.get(d.fdeck);if(c){vibre(14);fixerFocus([c.id],focusChapitre(c)?0:1);if(view==='decks')majDecks();else b.outerHTML=btnFocus(c)}}
+  else if('ftout'in d){vibre(14);fixerFocus([...b.closest('.fdos').querySelectorAll('.fdeck')].map(x=>x.dataset.fdeck),+d.ftout);majDecks()}
+  else if('fdepart'in d){if(confirm('Remettre la sélection de départ du mode Focus ? Tes ajouts et retraits seront annulés.')){fixerFocus(Object.keys(choixFocus()),null);majDecks()}}
   else if('focus'in d){ls('preps-focus',focusActif()?'0':'1');majFocus();messageFocus(focusActif());
     const fb=document.getElementById('focusBtn');fb.classList.remove('pulse');void fb.offsetWidth;fb.classList.add('pulse');
     document.body.classList.remove('focusflash');void document.body.offsetWidth;document.body.classList.add('focusflash');
@@ -1755,7 +1795,7 @@ function exporterDonnees(){
       notes:cloneProfond(c.notes.filter(perso)),cards:cloneProfond(c.cards.filter(perso)),quiz:cloneProfond(c.quiz.filter(perso))};
     if(frag.persoChapitre||frag.notes.length||frag.cards.length||frag.quiz.length)persoListe.push(frag)}
   return{v:1,maj:Date.now(),progress:cloneProfond([...prog.values()]),perso:persoListe,supprimes:cloneProfond(supprimesPerso),
-    reglages:{jours:ls('preps-jours')||'',act:ls('preps-act')||'{}',temps:ls('preps-temps')||'{}',reprise:ls('preps-reprise')||'',partie:ls('preps-partie')||'',dest:ls('preps-dest')||''}}}
+    reglages:{jours:ls('preps-jours')||'',act:ls('preps-act')||'{}',temps:ls('preps-temps')||'{}',reprise:ls('preps-reprise')||'',partie:ls('preps-partie')||'',dest:ls('preps-dest')||'',focusDecks:ls('preps-focus-decks')||''}}}
 const donneesVides=d=>!d||(!(d.progress||[]).length&&!(d.perso||[]).some(f=>(f.notes||[]).length+(f.cards||[]).length+(f.quiz||[]).length)&&!(d.reglages?.jours));
 function fusionnerItem(a,b){ /* le plus récent gagne ; on garde une image si l'autre n'en a pas */
   if(!a)return cloneProfond(b);if(!b)return cloneProfond(a);
@@ -1804,6 +1844,7 @@ async function appliquerDonnees(d){
     try{const temps=JSON.parse(ls('preps-temps')||'{}'),autre=JSON.parse(r.temps||'{}');
       for(const[k,v]of Object.entries(autre))temps[k]=Math.max(temps[k]||0,v||0);
       ls('preps-temps',JSON.stringify(temps))}catch{}
+    if(r.focusDecks)fusionnerFocus(r.focusDecks);
     if(r.reprise&&!ls('preps-reprise'))ls('preps-reprise',r.reprise);
     if(r.partie&&!ls('preps-partie'))ls('preps-partie',r.partie);
     await suivreIncontournables();
@@ -1825,7 +1866,7 @@ async function viderActif(){
     prog.clear();
     await new Promise((ok,no)=>{const t=db.transaction('progress','readwrite');t.objectStore('progress').clear();t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error)});
     supprimesPerso=[];ls('preps-supprimes','[]');
-    for(const k of['preps-jours','preps-act','preps-reprise','preps-partie'])localStorage.removeItem(k);
+    for(const k of['preps-jours','preps-act','preps-reprise','preps-partie','preps-focus-decks'])localStorage.removeItem(k);
     rev++;
   }finally{syncBloquee=false}}
 const lireInstantane=async id=>{try{const r=await req(db.transaction('comptes').objectStore('comptes').get(id));return r?.data||null}catch{return null}};
