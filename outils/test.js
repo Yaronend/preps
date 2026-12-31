@@ -10,7 +10,7 @@ const lit=v=>v===null||v===undefined?'null':"'"+String(v).replace(/'/g,"''")+"'"
 let n=0;const ok=(c,t)=>{if(!c)throw Error('ÉCHEC : '+t);console.log('✓',t);n++};
 const Y='11111111-1111-1111-1111-111111111111',A='22222222-2222-2222-2222-222222222222',N='33333333-3333-3333-3333-333333333333';
 const NOMS={[Y]:['Yaya','moi@test.fr'],[A]:['Copain','copain@test.fr'],[N]:['Nouveau','nouveau@test.fr']},JETON='jeton-de-test';
-let coupure=false,profil=null;
+let coupure=false,profil=null,jours=null,hier=null;
 function appelRpc(fn,corps,uid){
   const args=Object.entries(corps).map(([k,v])=>`${k} => ${typeof v==='boolean'?v:lit(v&&typeof v==='object'?JSON.stringify(v):v)}`).join(',');
   return sql(`begin;set local role ${uid?'authenticated':'anon'};select set_config('test.uid',${lit(uid||'')},true) \\g /dev/null\nselect public.${fn}(${args});commit;`)}
@@ -26,6 +26,7 @@ const serveur=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');let b=
         if(p.endsWith('cours_publier'))return rep(200,t);r.writeHead(200,cors);return r.end(t)}
       catch(e){const m=String(e.stderr||e);return rep(/42501|permission denied|non autorisé|réservé|refusé|requise/.test(m)?403:400,{message:m})}}
     if(p==='/rest/v1/profiles'&&q.method==='POST')profil=JSON.parse(b);
+    if(p==='/rest/v1/classement_jours'){if(q.method==='POST'){jours=JSON.parse(b);return rep(201)}return hier?rep(200,hier):rep(404,{})}
     return rep(200,[])}
   const f=path.join(RACINE,u.pathname==='/'?'index.html':u.pathname);
   if(!f.startsWith(RACINE)||!fs.existsSync(f))return rep(404);
@@ -48,7 +49,9 @@ const refuse=f=>{try{f();return false}catch{return true}};
       insert into auth.users values(${lit(Y)},'moi@test.fr','{}','2026-12-28'),(${lit(A)},'copain@test.fr','{}','2026-12-28'),(${lit(N)},'nouveau@test.fr','{}','2026-12-30');
       insert into public.profiles values(${lit(Y)},'Yaya'),(${lit(A)},'Copain'),(${lit(N)},'Nouveau');`);
     const inst=fs.readFileSync(path.join(RACINE,'supabase/acces-cours.sql'),'utf8').replace(/^--.*$/gm,'').replaceAll(':EMAIL',"'moi@test.fr'").replaceAll(':DATE',"'2026-12-29 18:02:00+00'").replaceAll(':HASH',lit(crypto.createHash('sha256').update(JETON).digest('hex')));
-    const codes=fs.readFileSync(path.join(RACINE,'supabase/codes-publication.sql'),'utf8');sql(inst);sql(inst);sql(codes);sql(codes);ok(true,'installation SQL, rejouable');
+    const codes=fs.readFileSync(path.join(RACINE,'supabase/codes-publication.sql'),'utf8');const cj=fs.readFileSync(path.join(RACINE,'supabase/classement-jours.sql'),'utf8');
+    sql(`create table public.user_data(user_id uuid primary key,data jsonb);insert into public.user_data values(${lit(A)},'{"reglages":{"temps":"{\\"2026-12-30\\":6213}"}}')`);
+    sql(inst);sql(inst);sql(codes);sql(codes);sql(cj);sql(cj);ok(true,'installation SQL, rejouable');
     /* Publication par l'outil */
     const f=path.join(T,'cours.json'),src=process.argv[2]?JSON.parse(fs.readFileSync(process.argv[2])):{format:'preps-pack',version:1,complet:true,extras:[],essais:[{id:'e1',titre:'Essai',texte:'Uno. Dos.',focus:true}],chapters:Array.from({length:120},(_,k)=>({id:'wf-t'+k,subject:['hgg','maths','anglais','cg'][k%4],title:'Chapitre '+k,group:'Dossier',notes:[],quiz:[],cards:[{id:'c1',q:'Question '+k,a:'Réponse '+k}]}))};
     fs.writeFileSync(f,JSON.stringify(src));
@@ -76,6 +79,11 @@ const refuse=f=>{try{f();return false}catch{return true}};
     ok(refuse(()=>appelRpc('cours_instantane',{p_device:'appareil-1',p_data:'{}'},N)),'copie refusée sans accès');
     appelRpc('cours_instantane',{p_device:'appareil-1',p_data:'{}'},A);appelRpc('cours_instantane',{p_device:'appareil-1',p_data:'{"x":1}'},Y);
     ok(sql("select data from public.noopy_snapshot where device_id='appareil-1'")==='{}','copie d’un autre compte non écrasable');
+    /* Temps jour par jour */
+    ok(sql('select temps from public.classement_jours')==='6213','temps des jours passés repris une seule fois');
+    const cjour=(uid,q)=>sql(`begin;set local role ${uid?'authenticated':'anon'};select set_config('test.uid',${lit(uid||'')},true) \\g /dev/null\n${q};commit;`),mettre=(id,t)=>`insert into public.classement_jours values(${lit(id)},current_date,${t}) on conflict(user_id,jour) do update set temps=excluded.temps`;
+    cjour(A,mettre(A,60));cjour(A,mettre(A,90));ok(cjour(Y,'select temps from public.classement_jours where jour=current_date')==='90','temps du jour : écrit par son compte, lu par les autres');
+    ok(refuse(()=>cjour(Y,mettre(A,5)))&&refuse(()=>cjour(null,'select * from public.classement_jours'))&&refuse(()=>cjour(A,'delete from public.classement_jours')),'temps d’un autre non modifiable, rien sans compte');
     /* Appli */
     nav=await chromium.launch();const erreurs=[];
     const ouvrir=async(ctx)=>{const p=await ctx.newPage();p.on('pageerror',e=>erreurs.push(String(e)));await p.goto(base+'/');await p.waitForTimeout(800);return p};
@@ -90,8 +98,17 @@ const refuse=f=>{try{f();return false}catch{return true}};
     await p1.evaluate(async()=>{const i=tout()[0];await rate(i,2)});
     await p1.evaluate(()=>syncCompte(true));const auj=await p1.evaluate(()=>jour());
     ok(profil&&profil.cartes_jour===1&&profil.serie===1&&profil.serie_jour===auj&&profil.jour===auj&&!('maitrise_focus' in profil),'profil envoyé : cartes du jour et série');
+    /* Résultat de la veille */
+    await p1.evaluate(()=>ls('preps-temps',JSON.stringify({[jour(1)]:1800,[jour()]:60})));await p1.evaluate(()=>syncCompte(true));
+    ok(jours.length===2&&jours.some(x=>x.temps===1800),'temps d’hier et du jour envoyés');
+    hier=[{user_id:Y,temps:3600,profiles:{pseudo:'Yaya'}}];await p1.reload();await p1.waitForSelector('#hier.vu');
+    ok(await p1.locator('#hier.n2').count()===1&&/2e/.test(await p1.innerText('#hier .place'))&&/À 30 min de Yaya/.test(await p1.innerText('#hier .ecart')),'première ouverture du jour : place d’hier en plein écran');
+    await p1.waitForSelector('#hier',{state:'detached',timeout:7000});ok(await p1.evaluate(()=>view==='home'&&!document.querySelector('main').inert),'l’animation se ferme seule sur l’accueil');
+    await p1.reload();await p1.waitForTimeout(1500);ok(await p1.locator('#hier').count()===0,'une seule fois par jour');
+    await p1.evaluate(()=>stats());await p1.click('[data-hier]');await p1.waitForSelector('#hier.vu');await p1.click('#hier .entrer');await p1.waitForSelector('#hier',{state:'detached'});ok(true,'revoir depuis les Stats, un toucher ferme');
     await p1.evaluate(()=>envoyerInstantane());await p1.waitForTimeout(1500);
-    coupure=true;await c1.setOffline(true);await p1.reload();await p1.waitForTimeout(1500);
+    coupure=true;await c1.setOffline(true);await p1.evaluate(()=>localStorage.removeItem('preps-hier-vu'));await p1.reload();await p1.waitForSelector('#hier.vu');
+    ok(/30 min/.test(await p1.innerText('#hier .place'))&&!/N°|Classement/.test(await p1.innerText('#hier .texte')),'hors ligne : temps d’hier, sans place inventée');await p1.click('#hier');await p1.waitForTimeout(500);
     ok(await p1.evaluate(()=>chapters.size)>=nb&&await p1.evaluate(()=>prog.size)===1,'hors ligne après fermeture : cours et progression présents');
     await p1.evaluate(()=>home());ok(/Matières/.test(await p1.innerText('#m')),'hors ligne : accueil normal');
     ok(+sql('select count(*) from public.noopy_snapshot')>=2,'copie pour Noopy envoyée par l’appli');
