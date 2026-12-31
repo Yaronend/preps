@@ -53,7 +53,7 @@ const refuse=f=>{try{f();return false}catch{return true}};
     sql(`create table public.user_data(user_id uuid primary key,data jsonb);insert into public.user_data values(${lit(A)},'{"reglages":{"temps":"{\\"2026-12-30\\":6213}"}}')`);
     sql(inst);sql(inst);sql(codes);sql(codes);sql(cj);sql(cj);ok(true,'installation SQL, rejouable');
     /* Publication par l'outil */
-    const f=path.join(T,'cours.json'),src=process.argv[2]?JSON.parse(fs.readFileSync(process.argv[2])):{format:'preps-pack',version:1,complet:true,extras:[],essais:[{id:'e1',titre:'Essai',texte:'Uno. Dos.',focus:true}],chapters:Array.from({length:120},(_,k)=>({id:'wf-t'+k,subject:['hgg','maths','anglais','cg'][k%4],title:'Chapitre '+k,group:'Dossier',notes:[],quiz:[],cards:[{id:'c1',q:'Question '+k,a:'Réponse '+k}]}))};
+    const f=path.join(T,'cours.json'),src=process.argv[2]?JSON.parse(fs.readFileSync(process.argv[2])):{format:'preps-pack',version:1,complet:true,extras:[],essais:[{id:'e1',titre:'Essai',texte:'Uno. Dos.',focus:true}],chapters:Array.from({length:120},(_,k)=>({id:'wf-t'+k,subject:['hgg','maths','anglais','cg'][k%4],title:'Chapitre '+k,group:'Dossier',notes:[],quiz:[],cards:[{id:'c1',q:'Question '+k,a:'Réponse '+k}]})).concat(['aa','bb'].map((z,k)=>({id:'hgg-'+z+'-edc',subject:'hgg',title:'Études de cas',group:'Région '+z,order:k,etudes:true,quiz:[],notes:[1,2].map(n=>({id:'e'+n,title:`Étude ${z}${n}`,md:'Texte.'})),cards:[1,2].map(n=>({id:'c'+n,q:'Q'+n,a:'R'+n,fiche:`hgg-${z}-edc/e${n}`,sec:`Étude ${z}${n}`}))})))};
     fs.writeFileSync(f,JSON.stringify(src));
     await new Promise(r=>serveur.listen(0,r));const base=`http://localhost:${serveur.address().port}`;
     const outil=(jeton,...a)=>new Promise(r=>require('child_process').execFile('python3',[path.join(RACINE,'outils/cours.py'),...a],{env:{...process.env,PREPS_JETON:jeton,PREPS_SUPABASE_URL:base+'/supa',NO_PROXY:'localhost',no_proxy:'localhost'}},(e,o,s)=>r({ok:!e,t:o+s})));
@@ -135,6 +135,23 @@ const refuse=f=>{try{f();return false}catch{return true}};
     await p2.click('[data-verifier]');await charge(p2);ok(true,'après accord : le nouveau compte reçoit les cours');
     appelRpc('cours_autoriser',{p_user:N,p_oui:false},Y);ok(refuse(()=>appelRpc('cours_telecharger',{},N)),'accès retiré : téléchargement refusé');
     appelRpc('cours_autoriser',{p_user:Y,p_oui:false},Y);ok(appelRpc('cours_telecharger',{},Y).length>1000,'le propriétaire ne peut pas se bloquer');
+    /* Fin d'une étude de cas */
+    const finir=async()=>{while(await p3.evaluate(()=>view==='study'&&S.q.length>0))await p3.evaluate(()=>answer(2));await p3.waitForSelector('.done,.score')},vue=()=>p3.evaluate(()=>[view,etudesVue,ctx?.id]);
+    const E=await p3.evaluate(()=>{etudesDe('hgg');return[...document.querySelectorAll('[data-et]')].map(x=>x.dataset.et)});
+    const reg=E.map(x=>x.split('/')[0]),d=reg.findIndex((x,k)=>reg[k+1]&&reg[k+1]!==x),lancer=async id=>{await p3.click(`[data-et="${id}"]`);await p3.click('.hero [data-study]');await finir()};
+    await lancer(E[d]);
+    ok((await p3.getAttribute('.suivant','data-study'))==='f:'+E[d+1],'toutes les études : la suivante passe à la région d’après');
+    if(process.env.CAPTURES){await p3.waitForTimeout(1500);await p3.screenshot({path:process.env.CAPTURES+'/fin.png'})}
+    await p3.click('.suivant');ok(await p3.evaluate(()=>view==='study'&&S.sc)==='f:'+E[d+1],'étude de cas suivante : les cartes s’ouvrent directement');
+    await p3.click('[data-quit]');let w=await vue();ok(w[0]==='etude'&&w[2]===E[d+1],'quitter en cours de route : l’étude en cours');
+    await p3.evaluate(()=>etudesDe('hgg'));await lancer(E[0]);await p3.click('.suivant');await finir();await p3.click('.acts [data-quit]');w=await vue();ok(w[0]==='etudes'&&w[1]==='hgg','Terminer : page des études de cas');
+    if(process.env.CAPTURES){await p3.waitForTimeout(900);await p3.screenshot({path:process.env.CAPTURES+'/liste.png'})}
+    await p3.evaluate(k=>etudesDe(k),reg[0]);await lancer(E[d]);ok(await p3.locator('.suivant').count()===0&&/dernière étude/.test(await p3.innerText('#m')),'dernière étude d’un chapitre : annoncée');
+    if(process.env.CAPTURES){await p3.waitForTimeout(1500);await p3.screenshot({path:process.env.CAPTURES+'/derniere.png'})}
+    await p3.click('.acts [data-quit]');w=await vue();ok(w[0]==='etudes'&&w[1]===reg[0],'Terminer depuis un chapitre : études de ce chapitre');
+    const cp=await p3.evaluate(()=>{const c=chs('hgg').find(c=>c.etudes&&c.cards.length);chapter(c.id);return c.id});
+    await p3.click(`[data-study="p:0:${cp}"]`);await finir();ok(/Étude de cas suivante/.test(await p3.innerText('.suivant')),'paquet d’études : étude suivante proposée');
+    await p3.click('.suivant');await finir();await p3.click('.acts [data-quit]');ok(await p3.evaluate(()=>view==='chapter'&&ctx.ch)===cp,'Terminer depuis les paquets : même chapitre');
     /* Aucun contenu dans la page publique */
     if(process.argv[2]){const page=fs.readFileSync(path.join(RACINE,'index.html'),'utf8');const l=src.chapters.flatMap(c=>c.cards).filter(x=>x.a&&x.a.length>40&&page.includes(x.a)).length;ok(l===0,'aucune carte dans la page publique')}
     ok(!erreurs.length,'aucune erreur dans la page '+erreurs.join(' | '));
