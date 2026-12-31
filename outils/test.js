@@ -10,7 +10,7 @@ const lit=v=>v===null||v===undefined?'null':"'"+String(v).replace(/'/g,"''")+"'"
 let n=0;const ok=(c,t)=>{if(!c)throw Error('ÉCHEC : '+t);console.log('✓',t);n++};
 const Y='11111111-1111-1111-1111-111111111111',A='22222222-2222-2222-2222-222222222222',N='33333333-3333-3333-3333-333333333333';
 const NOMS={[Y]:['Yaya','moi@test.fr'],[A]:['Copain','copain@test.fr'],[N]:['Nouveau','nouveau@test.fr']},JETON='jeton-de-test';
-let coupure=false;
+let coupure=false,profil=null;
 function appelRpc(fn,corps,uid){
   const args=Object.entries(corps).map(([k,v])=>`${k} => ${typeof v==='boolean'?v:lit(v&&typeof v==='object'?JSON.stringify(v):v)}`).join(',');
   return sql(`begin;set local role ${uid?'authenticated':'anon'};select set_config('test.uid',${lit(uid||'')},true) \\g /dev/null\nselect public.${fn}(${args});commit;`)}
@@ -25,6 +25,7 @@ const serveur=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');let b=
     if(p.startsWith('/rest/v1/rpc/cours_')){try{const t=appelRpc(p.slice(13),JSON.parse(b||'{}'),uid);
         if(p.endsWith('cours_publier'))return rep(200,t);r.writeHead(200,cors);return r.end(t)}
       catch(e){const m=String(e.stderr||e);return rep(/42501|permission denied|non autorisé|réservé|refusé|requise/.test(m)?403:400,{message:m})}}
+    if(p==='/rest/v1/profiles'&&q.method==='POST')profil=JSON.parse(b);
     return rep(200,[])}
   const f=path.join(RACINE,u.pathname==='/'?'index.html':u.pathname);
   if(!f.startsWith(RACINE)||!fs.existsSync(f))return rep(404);
@@ -87,6 +88,8 @@ const refuse=f=>{try{f();return false}catch{return true}};
     ok(await p1.evaluate(()=>essais().length)===src.essais.length,'essais d’espagnol reçus');
     await p1.waitForFunction(()=>navigator.serviceWorker.controller||navigator.serviceWorker.ready.then(()=>true));
     await p1.evaluate(async()=>{const i=tout()[0];await rate(i,2)});
+    await p1.evaluate(()=>syncCompte(true));const auj=await p1.evaluate(()=>jour());
+    ok(profil&&profil.cartes_jour===1&&profil.serie===1&&profil.serie_jour===auj&&profil.jour===auj,'profil envoyé : cartes du jour et série');
     await p1.evaluate(()=>envoyerInstantane());await p1.waitForTimeout(1500);
     coupure=true;await c1.setOffline(true);await p1.reload();await p1.waitForTimeout(1500);
     ok(await p1.evaluate(()=>chapters.size)>=nb&&await p1.evaluate(()=>prog.size)===1,'hors ligne après fermeture : cours et progression présents');
