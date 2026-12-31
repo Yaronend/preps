@@ -89,7 +89,7 @@ const refuse=f=>{try{f();return false}catch{return true}};
     await p1.waitForFunction(()=>navigator.serviceWorker.controller||navigator.serviceWorker.ready.then(()=>true));
     await p1.evaluate(async()=>{const i=tout()[0];await rate(i,2)});
     await p1.evaluate(()=>syncCompte(true));const auj=await p1.evaluate(()=>jour());
-    ok(profil&&profil.cartes_jour===1&&profil.serie===1&&profil.serie_jour===auj&&profil.jour===auj,'profil envoyé : cartes du jour et série');
+    ok(profil&&profil.cartes_jour===1&&profil.serie===1&&profil.serie_jour===auj&&profil.jour===auj&&!('maitrise_focus' in profil),'profil envoyé : cartes du jour et série');
     await p1.evaluate(()=>envoyerInstantane());await p1.waitForTimeout(1500);
     coupure=true;await c1.setOffline(true);await p1.reload();await p1.waitForTimeout(1500);
     ok(await p1.evaluate(()=>chapters.size)>=nb&&await p1.evaluate(()=>prog.size)===1,'hors ligne après fermeture : cours et progression présents');
@@ -102,6 +102,9 @@ const refuse=f=>{try{f();return false}catch{return true}};
     if(process.env.CAPTURES)await p2.waitForTimeout(900),await p2.screenshot({path:process.env.CAPTURES+'/attente.png'});
     const c3=await nav.newContext({viewport:{width:390,height:844}}),p3=await ouvrir(c3);await connecter(p3,'moi@test.fr');await charge(p3);await p3.waitForTimeout(500);await p3.evaluate(()=>home());
     ok(/1 demande/.test(await p3.innerText('#m')),'propriétaire : demande signalée à l’accueil');
+    await p3.evaluate(async()=>{for(const i of all('maths').slice(0,20))await rate(i,2);await syncCompte(true)});
+    const vu=await p3.evaluate(()=>{ls('preps-focus','1');const v=Math.round(100*moy(all()));ls('preps-focus','0');return v});
+    ok(vu>0&&profil.maitrise_focus===vu,'propriétaire : maîtrise du mode Focus envoyée, égale aux Stats ('+vu+' %)');await p3.evaluate(()=>home());
     await p3.click('.suite[data-compte]');await p3.waitForSelector(`[data-uid="${N}"][data-acces="1"]`);
     ok(await p3.locator('#accesZone .choix').count()===3,'propriétaire : liste des comptes');
     if(process.env.CAPTURES){await p3.locator('#accesZone').scrollIntoViewIfNeeded();await p3.waitForTimeout(900);await p3.screenshot({path:process.env.CAPTURES+'/acces.png'})}
