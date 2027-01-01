@@ -96,8 +96,9 @@ begin
 end $$;
 
 -- p_base = version lue avant modification : refuse d'écraser le travail publié entre-temps.
+-- 15 s pour cette fonction seulement : les cours pèsent plusieurs Mo et le rôle anon est limité à 3 s.
 create or replace function public.cours_publier(p_jeton text, p_base text, p_version text, p_contenu text, p_note text)
-returns text language plpgsql security definer set search_path = '' as $$
+returns text language plpgsql security definer set search_path = '' set statement_timeout = '15s' as $$
 declare actuelle text;
 begin
   if not public.cours_jeton_ok(p_jeton) then raise exception 'jeton refusé' using errcode = '42501'; end if;
